@@ -1,216 +1,151 @@
 """
-Stenosis-detection data loaders (segmentation formulation).
+Data for stenosis / plaque detection.
 
-Each sample is a coronary-artery-centric CCTA volume stored as an NPZ file
-containing an HU volume and a voxel-level lesion mask. The pipeline:
+One NPZ per case (0.5 mm isotropic, arrays in (z, y, x)):
+    image        int16 HU
+    vessel       uint8 coronary artery mask
+    label_pixel  uint8 0 background, 1 non-calcified, 2 calcified, 3 unknown type
+    boxes        int32 (N, 8): class (1 / 2 / 3), z0, y0, x0, z1, y1, x1 (inclusive), instance id
+    calc_only    bool, True when only calcified plaque was annotated in this case
 
-    1. Loads the HU volume and lesion mask from NPZ.
-    2. Converts HU to a 4-channel multi-window input (matching pretraining).
-    3. For training: extracts artery / lesion-centric 96^3 patches with MONAI
-       positive/negative sampling and applies geometric + intensity augmentation.
-    4. For inference: returns the full volume (batch size 1) for sliding-window
-       prediction and lesion-level evaluation.
-
-All default parameters match configs/cora_config.yaml / the manuscript.
+The model has two output channels: 0 = calcified, 1 = non-calcified.
 """
 
+import csv
 import os
-import glob
-from typing import Sequence
+import random
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
-from monai.data import Dataset, list_data_collate
-from monai.transforms import (
-    Compose,
-    MapTransform,
-    EnsureChannelFirstd,
-    SpatialPadd,
-    RandCropByPosNegLabeld,
-    CastToTyped,
-    RandFlipd,
-    RandRotate90d,
-    RandAdjustContrastd,
-    RandGaussianNoised,
-    RandGaussianSmoothd,
-    RandAffined,
-    ToTensord,
-)
+from scipy import ndimage
+from torch.utils.data import Dataset
+
+WINDOWS = [(-100, 140), (50, 400), (350, 700), (500, 2000)]  # fat, soft tissue, angiographic, calcification
+CHANNELS = ("calcified", "noncalcified")
+CLASS_OF_CHANNEL = (2, 1)  # label_pixel / boxes class value of each output channel
+STRUCTURE = ndimage.generate_binary_structure(3, 3)  # 26-connectivity
+VOXEL_MM = 0.5
 
 
-# =============================================================================
-# Multi-Window Input Strategy (shared with pretraining)
-# =============================================================================
-
-def apply_window(img_hu: np.ndarray, center: float, width: float) -> np.ndarray:
-    """Apply CT windowing: clip HU values and normalize to [0, 1]."""
-    low = center - width / 2
-    high = center + width / 2
-    clipped = np.clip(img_hu, low, high)
-    return (clipped - low) / (high - low)
+def multi_window(hu):
+    """HU (D, H, W), array or tensor -> 4-channel input (4, D, H, W) in [0, 1]."""
+    out = [((hu - (center - width / 2)) / width).clip(0, 1) for center, width in WINDOWS]
+    return torch.stack(out) if torch.is_tensor(hu) else np.stack(out)
 
 
-def get_multichannel_input(cta_hu: np.ndarray) -> np.ndarray:
+def list_cases(data_dir, split_csv, split):
+    """NPZ paths of one split; the CSV has the columns `case` and `split` (train / val / test)."""
+    with open(split_csv) as f:
+        return [os.path.join(data_dir, r["case"] + ".npz") for r in csv.DictReader(f) if r["split"] == split]
+
+
+def load_case(path, keys=("image", "vessel", "label_pixel", "boxes", "calc_only")):
+    with np.load(path) as z:
+        return {k: z[k] for k in keys}
+
+
+def targets_and_ignore(label_pixel, calc_only):
     """
-    Convert a single-channel HU volume (D, H, W) to a 4-channel input
-    (4, D, H, W) using clinically motivated CT windows.
-
-    Channels:
-        0 - Fat            (WC=-100, WW=140)
-        1 - Soft tissue    (WC=50,   WW=400)
-        2 - Angiographic   (WC=350,  WW=700)
-        3 - Calcification  (WC=500,  WW=2000)
+    Target and ignore masks, both (2, ...). Plaque of unknown type is ignored
+    in both channels; the non-calcified channel is ignored in cases where only
+    calcified plaque was annotated.
     """
-    windows = [
-        (-100, 140),   # Fat
-        (50, 400),     # Soft tissue
-        (350, 700),    # Angiographic (contrast-enhanced lumen)
-        (500, 2000),   # Calcification
-    ]
-    cta_hu = cta_hu.astype(np.float32)
-    channels = [apply_window(cta_hu, wc, ww) for wc, ww in windows]
-    return np.stack(channels, axis=0)
+    target = np.stack([label_pixel == CLASS_OF_CHANNEL[c] for c in range(2)])
+    unknown = label_pixel == 3
+    ignore = np.stack([unknown, unknown.copy()])
+    if bool(calc_only):
+        ignore[1] = True
+    return target.astype(np.float32), ignore.astype(np.float32)
 
 
-# =============================================================================
-# NPZ Loading Transforms
-# =============================================================================
-
-class LoadStenosisNPZd(MapTransform):
-    """Load the HU volume and lesion mask from an NPZ file into the data dict."""
-
-    def __init__(self, image_key: str, label_key: str, npz_key: str = "npz_path"):
-        super().__init__([image_key, label_key])
-        self.image_key = image_key
-        self.label_key = label_key
-        self.npz_key = npz_key
-
-    def __call__(self, data):
-        d = dict(data)
-        npz_data = np.load(d[self.npz_key])
-        d[self.image_key] = npz_data["image"]
-        d[self.label_key] = npz_data[self.label_key]
-        return d
-
-
-class MultiWindowd(MapTransform):
-    """Convert a single-channel HU volume to the 4-channel multi-window input."""
-
-    def __call__(self, data):
-        d = dict(data)
-        for key in self.keys:
-            d[key] = get_multichannel_input(d[key])
-        return d
-
-
-# =============================================================================
-# Loaders
-# =============================================================================
-
-def _list_npz(npz_root: str, index_file: str) -> list:
+class StenosisTrainSet(Dataset):
     """
-    Resolve the list of NPZ files for a split.
-
-    `index_file` may be either a directory containing `*.npz` files or a text
-    file listing one NPZ path (absolute, or relative to `npz_root`) per line.
+    Coronary-guided patch sampling. The patch centre is drawn from
+        plaque            a plaque voxel
+        vessel, no plaque a coronary voxel farther than NEG_CLEAR_MM from every annotation box
+        background        a voxel farther than BG_CLEAR_MM from the coronary mask
+    with the probabilities `probs`; an empty pool falls back to the next one.
     """
-    if os.path.isdir(index_file):
-        files = sorted(glob.glob(os.path.join(index_file, "*.npz")))
-    else:
-        with open(index_file, "r") as f:
-            entries = [ln.strip() for ln in f if ln.strip()]
-        files = [
-            e if os.path.isabs(e) else os.path.join(npz_root, e) for e in entries
-        ]
-    if not files:
-        raise ValueError(f"No NPZ files resolved from '{index_file}'.")
-    return files
+    NEG_CLEAR_MM = 5.0
+    BG_CLEAR_MM = 10.0
+
+    def __init__(self, files, patch, samples_per_case, probs=(0.5, 0.4, 0.1), jitter_frac=0.125):
+        self.files, self.patch, self.samples = files, np.array(patch), samples_per_case
+        self.probs, self.jitter_frac = np.array(probs) / np.sum(probs), jitter_frac
+
+    def __len__(self):
+        return len(self.files)
+
+    @staticmethod
+    def _plaque_pool(d):
+        if bool(d["calc_only"]):
+            return d["label_pixel"] == 2
+        return (d["label_pixel"] == 1) | (d["label_pixel"] == 2)
+
+    def _vessel_pool(self, d):
+        near = np.zeros(d["vessel"].shape, bool)
+        g = int(round(self.NEG_CLEAR_MM / VOXEL_MM))
+        for b in d["boxes"]:
+            near[max(0, b[1] - g):b[4] + g + 1, max(0, b[2] - g):b[5] + g + 1, max(0, b[3] - g):b[6] + g + 1] = True
+        return (d["vessel"] > 0) & ~near
+
+    def _background_center(self, d):
+        coarse = d["vessel"][::4, ::4, ::4] > 0
+        far = ~ndimage.binary_dilation(coarse, structure=STRUCTURE,
+                                       iterations=max(1, int(round(self.BG_CLEAR_MM / (4 * VOXEL_MM)))))
+        idx = np.argwhere(far)
+        if not len(idx):
+            return None
+        c = idx[random.randrange(len(idx))] * 4 + np.random.randint(0, 4, 3)
+        return np.minimum(c, np.array(d["vessel"].shape) - 1)
+
+    def _center(self, d):
+        kind = np.random.choice(3, p=self.probs)
+        c = None
+        for k in list(range(kind, 3)) + list(range(kind)):
+            if k == 2:
+                c = self._background_center(d)
+            else:
+                idx = np.argwhere(self._plaque_pool(d) if k == 0 else self._vessel_pool(d))
+                c = idx[random.randrange(len(idx))] if len(idx) else None
+            if c is not None:
+                break
+        if c is None:
+            c = np.array(d["image"].shape) // 2
+        j = (self.patch * self.jitter_frac).astype(int)
+        return c + np.array([random.randint(-a, a) for a in j])
+
+    def _crop(self, arr, center, fill):
+        start = center - self.patch // 2
+        out = np.full(tuple(self.patch), fill, dtype=arr.dtype)
+        src_lo = np.maximum(start, 0)
+        src_hi = np.minimum(start + self.patch, arr.shape)
+        dst_lo = src_lo - start
+        dst_hi = dst_lo + (src_hi - src_lo)
+        if (src_hi > src_lo).all():
+            out[tuple(slice(a, b) for a, b in zip(dst_lo, dst_hi))] = arr[tuple(slice(a, b) for a, b in zip(src_lo, src_hi))]
+        return out
+
+    def __getitem__(self, i):
+        d = load_case(self.files[i])
+        images, targets, ignores = [], [], []
+        for _ in range(self.samples):
+            c = self._center(d)
+            tgt, ign = targets_and_ignore(self._crop(d["label_pixel"], c, 0), d["calc_only"])
+            hu = self._crop(d["image"], c, -1024).astype(np.float32)
+            if random.random() < 0.3:  # mild intensity augmentation in HU
+                hu = hu * random.uniform(0.9, 1.1) + random.uniform(-20, 20)
+            img = multi_window(hu)
+            if random.random() < 0.2:
+                img = (img + np.random.normal(0, 0.02, img.shape)).clip(0, 1)
+            for ax in (1, 2, 3):
+                if random.random() < 0.5:
+                    img, tgt, ign = np.flip(img, ax), np.flip(tgt, ax), np.flip(ign, ax)
+            images.append(np.ascontiguousarray(img, dtype=np.float32))
+            targets.append(np.ascontiguousarray(tgt))
+            ignores.append(np.ascontiguousarray(ign))
+        return torch.from_numpy(np.stack(images)), torch.from_numpy(np.stack(targets)), torch.from_numpy(np.stack(ignores))
 
 
-def get_train_loader(
-    npz_root: str,
-    index_file: str,
-    label_key: str = "label",
-    patch_size: Sequence[int] = (96, 96, 96),
-    batch_size: int = 4,
-    samples_per_image: int = 4,
-    pos_ratio: float = 1.0,
-    neg_ratio: float = 1.0,
-    num_workers: int = 4,
-) -> DataLoader:
-    """
-    Build the training loader with lesion-centric patch sampling and augmentation.
-
-    Positive/negative cropping (`RandCropByPosNegLabeld`) anchors patches on
-    lesion voxels so that sparse stenoses are seen often enough during training.
-    """
-    files = _list_npz(npz_root, index_file)
-    data_dicts = [
-        {"npz_path": p, "name": os.path.basename(p).replace(".npz", "")} for p in files
-    ]
-
-    transforms = Compose([
-        LoadStenosisNPZd(image_key="image", label_key=label_key),
-        MultiWindowd(keys=["image"]),
-        EnsureChannelFirstd(keys=[label_key], channel_dim="no_channel"),
-        SpatialPadd(
-            keys=["image", label_key], spatial_size=patch_size,
-            method="end", mode="constant", constant_values=0,
-        ),
-        RandCropByPosNegLabeld(
-            keys=["image", label_key], label_key=label_key,
-            spatial_size=patch_size, pos=pos_ratio, neg=neg_ratio,
-            num_samples=samples_per_image, image_key="image", image_threshold=0,
-        ),
-        CastToTyped(keys=["image", label_key], dtype=[np.float32, np.float32]),
-        RandFlipd(keys=["image", label_key], spatial_axis=[0, 1, 2], prob=0.5),
-        RandRotate90d(keys=["image", label_key], prob=0.5, max_k=3),
-        RandAdjustContrastd(keys=["image"], prob=0.3, gamma=(0.7, 1.5)),
-        RandGaussianNoised(keys=["image"], prob=0.4, mean=0.0, std=0.1),
-        RandGaussianSmoothd(
-            keys=["image"], prob=0.2,
-            sigma_x=(0.5, 1.15), sigma_y=(0.5, 1.15), sigma_z=(0.5, 1.15),
-        ),
-        RandAffined(
-            keys=["image", label_key], prob=0.5,
-            rotate_range=(0.1, 0.1, 0.1), mode=("bilinear", "nearest"),
-        ),
-        ToTensord(keys=["image", label_key]),
-    ])
-
-    dataset = Dataset(data=data_dicts, transform=transforms)
-    return DataLoader(
-        dataset, batch_size=batch_size, shuffle=True, num_workers=num_workers,
-        pin_memory=torch.cuda.is_available(), collate_fn=list_data_collate,
-        drop_last=True,
-    )
-
-
-def get_eval_loader(
-    npz_root: str,
-    index_file: str,
-    label_key: str = "label",
-    num_workers: int = 2,
-) -> DataLoader:
-    """
-    Build the evaluation loader: one full volume per batch for sliding-window
-    inference and lesion-level connected-component matching.
-    """
-    files = _list_npz(npz_root, index_file)
-    data_dicts = [
-        {"npz_path": p, "name": os.path.basename(p).replace(".npz", "")} for p in files
-    ]
-
-    transforms = Compose([
-        LoadStenosisNPZd(image_key="image", label_key=label_key),
-        MultiWindowd(keys=["image"]),
-        EnsureChannelFirstd(keys=[label_key], channel_dim="no_channel"),
-        ToTensord(keys=["image", label_key]),
-    ])
-
-    dataset = Dataset(data=data_dicts, transform=transforms)
-    return DataLoader(
-        dataset, batch_size=1, shuffle=False, num_workers=num_workers,
-        pin_memory=torch.cuda.is_available(),
-    )
+def collate(batch):
+    return tuple(torch.cat([b[k] for b in batch]) for k in range(3))

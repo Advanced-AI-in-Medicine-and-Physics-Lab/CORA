@@ -1,35 +1,16 @@
 """
-Loss functions for synthesis-driven lesion-segmentation pretraining.
+Loss for synthesis-driven pretraining with two output channels
+(0 = calcified, 1 = non-calcified).
 
-L_total = L_Tversky(alpha=0.1, beta=0.9) + L_Focal(gamma=4.0)
+L = mean over channels of Tversky(alpha=0.1, beta=0.9) + Focal(gamma=4.0)
 
-Tversky with beta > 0.5 penalizes false negatives more heavily (recall-oriented
-for sparse lesions); Focal down-weights easy background voxels.
+Tversky is computed per channel over the whole batch: most patches hold one
+lesion type only, and a per-sample Tversky on an empty channel would push that
+channel to predict nothing. Focal is voxel-wise on both channels.
 """
 
 import torch
 import torch.nn as nn
-
-
-class TverskyLoss(nn.Module):
-    """Tversky loss with controllable FP/FN trade-off."""
-
-    def __init__(self, alpha=0.1, beta=0.9, smooth=1e-5):
-        super().__init__()
-        self.alpha = alpha
-        self.beta = beta
-        self.smooth = smooth
-
-    def forward(self, logits, targets):
-        probs = torch.sigmoid(logits).view(logits.size(0), -1)
-        targets = targets.view(targets.size(0), -1)
-
-        TP = (probs * targets).sum(dim=1)
-        FP = ((1 - targets) * probs).sum(dim=1)
-        FN = (targets * (1 - probs)).sum(dim=1)
-
-        tversky = (TP + self.smooth) / (TP + self.alpha * FP + self.beta * FN + self.smooth)
-        return (1 - tversky).mean()
 
 
 class FocalLoss(nn.Module):
@@ -48,12 +29,19 @@ class FocalLoss(nn.Module):
 
 
 class LesionSegmentationLoss(nn.Module):
-    """Combined Tversky + Focal loss for lesion-segmentation pretraining."""
+    """Per-channel batch-level Tversky + voxel-wise Focal."""
 
-    def __init__(self, tversky_alpha=0.1, tversky_beta=0.9, focal_gamma=4.0):
+    def __init__(self, tversky_alpha=0.1, tversky_beta=0.9, focal_gamma=4.0, smooth=1e-5):
         super().__init__()
-        self.tversky = TverskyLoss(alpha=tversky_alpha, beta=tversky_beta)
+        self.alpha, self.beta, self.smooth = tversky_alpha, tversky_beta, smooth
         self.focal = FocalLoss(gamma=focal_gamma)
 
     def forward(self, logits, targets):
-        return self.tversky(logits, targets) + self.focal(logits, targets)
+        probs = torch.sigmoid(logits.float())
+        targets = targets.float()
+        dims = (0, 2, 3, 4)
+        tp = (probs * targets).sum(dims)
+        fp = (probs * (1 - targets)).sum(dims)
+        fn = ((1 - probs) * targets).sum(dims)
+        tversky = (tp + self.smooth) / (tp + self.alpha * fp + self.beta * fn + self.smooth)
+        return (1 - tversky).mean() + self.focal(logits, targets)

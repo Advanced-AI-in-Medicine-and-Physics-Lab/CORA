@@ -25,7 +25,7 @@ Per-patient preprocessed NPZ files under an `npz_root`:
 ```
 
 Only `CTA_HU` is used by this task; the volume is windowed into 4 channels and
-resized/padded to a fixed shape (default `128 x 128 x 128`) for batching.
+padded / center-cropped to a fixed shape (default `224 x 304 x 304`) for batching.
 
 ## Excel index
 
@@ -67,7 +67,7 @@ checkpoint, and a per-epoch `training_log.csv`.
 python eval.py \
   --npz_root /path/to/npz \
   --test_index data/plaque_test.xlsx \
-  --checkpoint checkpoints/plaque_characterization/plaque_best.pth \
+  --checkpoint ../../checkpoints/cora_plaque.pth \
   --output_csv results/plaque_metrics.csv
 ```
 

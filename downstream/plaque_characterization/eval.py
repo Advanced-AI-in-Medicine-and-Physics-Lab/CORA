@@ -49,9 +49,10 @@ def predict(model, loader, device):
     all_targets, all_probs = [], []
     for images, targets in tqdm(loader, desc="Inference", leave=False):
         images = images.to(device, non_blocking=True)
-        _, logits2 = model(images)
+        with torch.autocast(device.type, enabled=device.type == "cuda"):
+            _, logits2 = model(images)
         all_targets.append(targets.numpy())
-        all_probs.append(torch.sigmoid(logits2).cpu().numpy())
+        all_probs.append(torch.sigmoid(logits2.float()).cpu().numpy())
     return np.concatenate(all_targets, axis=0), np.concatenate(all_probs, axis=0)
 
 
@@ -88,10 +89,10 @@ def main():
     parser.add_argument("--npz_root", default="data/npz")
     parser.add_argument("--test_index", default="data/plaque_test.xlsx",
                         help="Excel index of test patients + multi-label columns.")
-    parser.add_argument("--checkpoint", default="checkpoints/plaque_characterization/plaque_best.pth",
+    parser.add_argument("--checkpoint", default="../../checkpoints/cora_plaque.pth",
                         help="Fine-tuned CORAClassifier weights.")
     parser.add_argument("--output_csv", default="results/plaque_metrics.csv")
-    parser.add_argument("--target_shape", type=int, nargs=3, default=[128, 128, 128])
+    parser.add_argument("--target_shape", type=int, nargs=3, default=[224, 304, 304])
     parser.add_argument("--threshold", type=float, default=0.5)
     parser.add_argument("--batch_size", type=int, default=4)
     parser.add_argument("--num_workers", type=int, default=4)
@@ -117,7 +118,7 @@ def main():
 
     # --- Model ---
     model = CORAClassifier(num_input_channels=num_input_channels).to(device)
-    state = torch.load(args.checkpoint, map_location=device)
+    state = torch.load(args.checkpoint, map_location=device, weights_only=True)
     state = state.get("model_state_dict", state) if isinstance(state, dict) else state
     model.load_state_dict(state)
     print(f"Loaded checkpoint: {args.checkpoint}")

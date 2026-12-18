@@ -68,7 +68,7 @@ def load_pretrained_encoder(encoder: nn.Module, checkpoint_path: str, device="cp
     or a full CORAPretrainModel state_dict (keys prefixed with `unet.encoder.`).
     Returns the (possibly partially) loaded encoder.
     """
-    ckpt = torch.load(checkpoint_path, map_location=device)
+    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
     state = ckpt.get("model_state_dict", ckpt) if isinstance(ckpt, dict) else ckpt
 
     # Strip the `unet.encoder.` prefix if present (full pretrain checkpoint).
@@ -84,6 +84,23 @@ def load_pretrained_encoder(encoder: nn.Module, checkpoint_path: str, device="cp
     print(f"[load_pretrained_encoder] loaded from {checkpoint_path} "
           f"(missing={len(missing)}, unexpected={len(unexpected)})")
     return encoder
+
+
+def load_pretrained_unet(unet: nn.Module, checkpoint_path: str, device="cpu"):
+    """
+    Load the full CORA-pretrained U-Net (encoder, decoder and output layer)
+    from a CORAPretrainModel state_dict. Tensors whose shape differs (e.g. an
+    output layer with another number of channels) keep their initialisation.
+    """
+    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
+    state = ckpt.get("model_state_dict", ckpt) if isinstance(ckpt, dict) else ckpt
+    target = unet.state_dict()
+    loaded = {k[len("unet."):]: v for k, v in state.items()
+              if k.startswith("unet.") and k[len("unet."):] in target and v.shape == target[k[len("unet."):]].shape}
+    target.update(loaded)
+    unet.load_state_dict(target)
+    print(f"[load_pretrained_unet] loaded {len(loaded)}/{len(target)} tensors from {checkpoint_path}")
+    return unet
 
 
 # =============================================================================
@@ -151,22 +168,24 @@ class CORASegmentationModel(nn.Module):
     Downstream dense-segmentation model: pretrained CORA encoder + decoder.
 
     Used for:
-      - Stenosis detection (segmentation formulation, lesion-level evaluation).
-      - Coronary artery segmentation (ImageCAS).
-
-    The encoder is initialized from CORA-pretrained weights; the decoder is
-    randomly initialized and fine-tuned (with a Dice / DiceCE / lesion loss).
+      - Stenosis detection (two output channels, lesion-level evaluation):
+        encoder, decoder and output layer initialized from pretraining.
+      - Coronary artery segmentation (ImageCAS): pretrained encoder, randomly
+        initialized decoder.
 
     Args:
         num_input_channels: Number of input image channels.
         num_classes: Number of output segmentation channels.
-        pretrained_path: Optional path to CORA-pretrained encoder weights.
+        pretrained_path: Optional path to CORA-pretrained weights.
+        load_decoder: Also initialize the decoder and output layer from pretraining.
     """
 
-    def __init__(self, num_input_channels=4, num_classes=1, pretrained_path=None):
+    def __init__(self, num_input_channels=4, num_classes=1, pretrained_path=None, load_decoder=False):
         super().__init__()
         self.unet = build_unet(num_input_channels, num_classes)
-        if pretrained_path is not None:
+        if pretrained_path is not None and load_decoder:
+            load_pretrained_unet(self.unet, pretrained_path)
+        elif pretrained_path is not None:
             load_pretrained_encoder(self.unet.encoder, pretrained_path)
 
     def forward(self, x):

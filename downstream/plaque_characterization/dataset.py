@@ -118,7 +118,7 @@ class PlaqueCharacterizationDataset(Dataset):
         self,
         excel_file: str,
         npz_root: str,
-        target_shape=(128, 128, 128),
+        target_shape=(224, 304, 304),
         id_column: str = "Deidentification Patient Name",
         calcified_column: str = "Calcium Plaque",
         noncalcified_column: str = "Soft Plaque",

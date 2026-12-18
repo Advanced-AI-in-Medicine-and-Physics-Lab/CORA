@@ -1,104 +1,56 @@
-# Stenosis Detection (Downstream Task)
+# Stenosis / Plaque Detection
 
-Coronary stenosis detection cast as a **voxel-level segmentation** problem and
-evaluated at the **lesion level** by connected-component matching. The model is
-the full CORA U-Net (`CORASegmentationModel`): a CORA-pretrained encoder plus a
-randomly initialized decoder, fine-tuned end-to-end.
+Voxel-level detection of calcified and non-calcified coronary plaque, evaluated
+at the lesion level. The model is the full CORA U-Net (`CORASegmentationModel`)
+with two output channels (0 = calcified, 1 = non-calcified), initialised from
+the pretraining weights (encoder, decoder and output layer).
 
-All hyperparameters come from `../../configs/cora_config.yaml`
-(`downstream.stenosis_detection`); nothing is hard-coded in the scripts.
+## Data
 
-## Task formulation
+One NPZ per case, resampled to 0.5 mm isotropic, arrays in `(z, y, x)`:
 
-- **Input:** coronary-artery CCTA volume, converted to a 4-channel multi-window
-  representation (fat / soft-tissue / angiographic / calcification windows),
-  matching pretraining.
-- **Target:** voxel-level stenotic-lesion mask.
-- **Training:** lesion-centric 96^3 patches with positive/negative sampling and
-  geometric + intensity augmentation; recall-prioritized lesion segmentation
-  loss `L = Tversky(alpha=0.1, beta=0.9) + Focal(gamma=4.0)`.
-- **Inference:** MONAI sliding-window inference over the full volume.
-
-## Lesion-level evaluation protocol
-
-Predictions and ground truth are binarized and decomposed into 3D connected
-components (26-connectivity). Matching uses an overlap-count rule:
-
-> A predicted lesion overlapping a ground-truth lesion by **more than 10 voxels**
-> (`overlap_threshold_voxels: 10`) counts as a **true positive (TP)**.
-
-- **FP:** a predicted lesion that overlaps no GT lesion by more than 10 voxels.
-- **FN:** a GT lesion that is overlapped by no prediction by more than 10 voxels.
-- Overlap is measured against a slightly **dilated** GT mask
-  (`--dilation_iter`, default 1) to tolerate boundary annotation uncertainty,
-  faithful to the original CORA-v2 `LesionDetectionMetric`.
-
-Reported metrics:
-
-| Metric | Definition |
+| Key | Content |
 | --- | --- |
-| Sensitivity (recall) | detected_GT / total_GT |
-| Precision | TP / (TP + FP) |
-| F1 | harmonic mean of precision and sensitivity |
-| Voxel Dice | mean per-case voxel-level Dice |
-| Voxel specificity | voxel TN / (voxel TN + voxel FP) over GT-negative voxels |
+| `image` | CCTA in HU |
+| `vessel` | coronary artery mask |
+| `label_pixel` | 0 background, 1 non-calcified, 2 calcified, 3 unknown type |
+| `boxes` | `(N, 8)`: class (1 / 2 / 3), z0, y0, x0, z1, y1, x1 (inclusive), instance id |
+| `calc_only` | `True` when only calcified plaque was annotated in the case |
 
-The best training checkpoint is selected by **lesion-level F1**.
+A CSV with the columns `case` and `split` (`train` / `val` / `test`) assigns
+`<data_dir>/<case>.npz` to the splits.
 
-## Data layout
-
-Each case is a single `.npz` file containing:
-
-- `image`: single-channel CCTA volume in Hounsfield Units, shape `(D, H, W)`.
-- `label`: binary voxel-level stenotic-lesion mask, shape `(D, H, W)`
-  (override the key with `--label_key`).
-
-Splits are specified with an index argument that is either:
-
-- a **directory** containing `*.npz` files, or
-- a **text file** listing one NPZ path per line (absolute, or relative to
-  `--npz_root`).
-
-```
-data/
-  npz/                # NPZ files (referenced by the index files below)
-  train_index.txt
-  val_index.txt
-```
-
-## Usage
-
-### Train
+## Inference and evaluation
 
 ```bash
-python train.py \
-    --npz_root data/npz \
-    --train_index data/train_index.txt \
-    --val_index data/val_index.txt \
-    --pretrained checkpoints/cora_pretrained_best.pth \
-    --output_dir checkpoints/stenosis
+python eval.py --data_dir /path/to/npz --split_csv split.csv --split test \
+               --checkpoint ../../checkpoints/cora_stenosis.pth --output_dir results
 ```
 
-Writes `stenosis_best.pth` (best lesion-level F1), `stenosis_latest.pth`, and
-`training_log.csv` to `--output_dir`. If `--pretrained` is missing, the encoder
-is trained from scratch (a warning is printed).
+Sliding-window inference (160^3 patches, 50% overlap) over the whole volume,
+then per plaque type:
 
-### Evaluate
+- Ground-truth lesions are the annotation boxes, grown by 2 mm.
+- Predicted lesions are the 26-connected components of probability > threshold.
+- A predicted lesion is a true positive if it touches a grown box of its type,
+  a false positive otherwise (lesions touching only boxes of unknown type are
+  not counted).
+- A ground-truth lesion is detected if any predicted voxel of its type lies in
+  its grown box.
+- The non-calcified channel is not scored on `calc_only` cases.
+
+`summary.csv` holds precision, recall, F1 (and voxel Dice at 0.5) per type and
+threshold; `per_case.csv` holds the counts per case.
+
+## Training
 
 ```bash
-python eval.py \
-    --npz_root data/npz \
-    --val_index data/val_index.txt \
-    --checkpoint checkpoints/stenosis/stenosis_best.pth \
-    --output_dir results
+python train.py --data_dir /path/to/npz --split_csv split.csv \
+                --pretrained ../../checkpoints/cora_pretrained_best.pth --output_dir outputs/stenosis
 ```
 
-Writes `summary_results.csv` (aggregate lesion-level + voxel metrics) and
-`per_case_results.csv` to `--output_dir`.
-
-## Files
-
-- `dataset.py` — NPZ loader, 4-channel multi-window input, 96^3 patch sampling,
-  MONAI augmentation; train and eval loaders.
-- `train.py` — fine-tuning loop, config-driven, best-by-F1 checkpointing.
-- `eval.py` — sliding-window inference + lesion-level `LesionDetectionMetric`.
+Coronary-guided patch sampling (plaque / coronary without plaque / background),
+per-channel Tversky + Focal loss, AdamW with warmup and cosine decay. The
+checkpoint with the best validation mean F1 at probability 0.5 is saved as
+`stenosis_best.pth`. Hyperparameters: `downstream.stenosis_detection` in
+[`configs/cora_config.yaml`](../../configs/cora_config.yaml).

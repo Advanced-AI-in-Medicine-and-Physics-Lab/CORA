@@ -45,20 +45,11 @@ pretrain:
   early_stopping_patience: 8     # epochs without val improvement before stop
   seed: 42
 
-  # Synthetic lesion HU ranges
-  lesion:
-    calcified_hu: [800, 1500]
-    soft_hu: [30, 90]
-    blob_sigma: [0.7, 2.0]       # Gaussian blob sigma range
-    blob_count: [1, 3]           # number of overlapping blobs
+  # Plaque synthesis engine and acquisition noise: parameters are defined at
+  # the top of pretrain/synthesis.py (lesion types, morphology, HU classes,
+  # scanner PSF, artifacts; noise I0 2e4-1e5, L 200 mm, sigma_e 2-8 HU).
 
-  # Poisson noise via Beer-Lambert approximation
-  noise:
-    I0: 1.0e5                    # incident photon count
-    L: 200.0                     # equivalent path length (mm)
-    sigma_e: 2.0                 # electronic background noise (HU)
-
-  # Loss: Tversky (recall-prioritized) + Focal
+  # Loss per output channel: Tversky (recall-prioritized) + Focal
   loss:
     tversky_alpha: 0.1
     tversky_beta: 0.9
@@ -69,6 +60,7 @@ pretrain:
 # -----------------------------------------------------------------------------
 model:
   num_input_channels: 4
+  num_pretrain_output_channels: 2   # calcified, non-calcified
   n_stages: 4
   features_per_stage: [32, 64, 128, 256]
   n_blocks_per_stage: [1, 3, 4, 4]
@@ -86,13 +78,21 @@ downstream:
     weight_decay: 1.0e-5
 
   stenosis_detection:
-    # Segmentation formulation; lesion-level evaluation by connected-component
-    # matching (>10-voxel overlap counts as a true positive).
-    patch_shape: [96, 96, 96]
-    overlap_threshold_voxels: 10
+    # Two output channels (calcified, non-calcified); lesion-level evaluation
+    # against the annotation boxes grown by box_margin_mm.
+    patch_shape: [160, 160, 160]
+    cases_per_batch: 2
+    samples_per_case: 2
+    sample_probs: [0.5, 0.4, 0.1]    # plaque, coronary without plaque, background
     epochs: 100
-    batch_size: 4
+    warmup_epochs: 5
     learning_rate: 1.0e-4
+    weight_decay: 1.0e-5
+    loss:
+      calcified:    {tversky_beta: 0.9, focal_gamma: 4.0, focal_alpha: 0.85}
+      noncalcified: {tversky_beta: 0.7, focal_gamma: 2.0, focal_alpha: 0.5}
+    thresholds: [0.3, 0.5, 0.7]
+    box_margin_mm: 2.0
 
   coronary_segmentation:
     # ImageCAS; pretrained encoder + randomly initialized decoder; Dice loss.

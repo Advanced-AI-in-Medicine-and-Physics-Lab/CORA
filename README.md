@@ -13,14 +13,20 @@ downstream tasks.
 
 ## Method overview
 
-- **Synthesis engine** (`pretrain/dataset.py`): generates realistic calcified
-  and non-calcified plaques with controlled HU distributions and irregular
-  morphology (1–3 overlapping Gaussian blobs) inside coronary artery regions.
+- **Synthesis engine** (`pretrain/synthesis.py`): inserts calcified,
+  non-calcified and mixed plaques along the coronary artery wall. Lesions are
+  built in vessel coordinates (eccentric or concentric, with positive or
+  stenotic remodeling; calcified spots, nodules, bands, rings and clusters),
+  take their attenuation from CCTA plaque classes, and pass through an image
+  formation model: partial volume, scanner PSF with calcium blooming,
+  noise-preserving insertion, beam hardening, motion and reduced lumen contrast
+  distal to a stenosis.
 - **Multi-window input**: each volume is converted to a 4-channel input
   (fat, soft tissue, angiographic, calcification windows).
 - **3D Residual U-Net** (`models/model.py`): 4-stage encoder-decoder
-  (manuscript Table 2), pretrained on abnormality segmentation, with downstream
-  heads for classification, dense segmentation, and multimodal fusion.
+  (manuscript Table 2), pretrained to segment the synthetic lesions in two
+  channels (calcified, non-calcified), with downstream heads for
+  classification, dense segmentation, and multimodal fusion.
 
 All hyperparameters live in a single source of truth:
 [`configs/cora_config.yaml`](configs/cora_config.yaml). 
@@ -35,14 +41,15 @@ configs/
 preprocessing/
   preprocess_save_npz.py        # resample to 0.5^3 mm, package CTA_HU + CA into NPZ
 pretrain/
-  dataset.py                    # lesion synthesis engine + multi-window input + noise
-  losses.py                     # Tversky + Focal segmentation loss
+  synthesis.py                  # plaque synthesis engine
+  dataset.py                    # artery-centric patches + synthesis + noise + multi-window input
+  losses.py                     # per-channel Tversky + Focal segmentation loss
   pretrain_cora.py              # pretraining w/ validation loop + early stopping + logging
 models/
   model.py                      # backbone + downstream heads (shared by all tasks)
 downstream/
   plaque_characterization/      # volume-level multi-label classification
-  stenosis_detection/           # segmentation + lesion-level (connected-component) eval
+  stenosis_detection/           # calcified / non-calcified plaque detection, lesion-level eval
   coronary_segmentation/        # ImageCAS; Dice / clDice / MSD
   mace_prediction/              # multimodal: image + frozen Qwen text + clinical MLP
 baselines/
@@ -51,7 +58,7 @@ label_extraction/
   plaque_stenosis_extraction_prompt.txt   # two-LLM (GPT-4o + Claude Sonnet 4.5) prompt
   plaque_label_schema.json                # structured-output JSON schema
 checkpoints/
-  README.md                     # pretrained-weights placeholders + load example
+  README.md                     # released weights + load example
 ```
 
 ---
@@ -107,10 +114,13 @@ validation loss, keeps the **best-by-validation checkpoint**
 |-----------|-------|
 | Voxel spacing | `0.5 × 0.5 × 0.5 mm³` |
 | Patch size | `96 × 96 × 96` |
-| Lesion HU (calcified / soft) | `800–1500` / `30–90` |
-| Blob sigma / count | `0.7–2.0` / `1–3` |
-| Noise (`I0`, `L`, `σ_e`) | `1e5`, `200.0 mm`, `2.0 HU` |
-| Loss | Tversky (`α=0.1, β=0.9`) + Focal (`γ=4.0`) |
+| Lesions per patch | 1–3; calcified / non-calcified / mixed `0.45 / 0.35 / 0.20` |
+| Calcified peak HU | log-normal, median `1000`, range `350–1900` |
+| Non-calcified HU | low-attenuation `-30–30`, fibrofatty `31–130`, fibrous `131–200` |
+| Scanner PSF (FWHM) | in-plane `0.5–0.7 mm`, z `0.6–1.0 mm` |
+| Noise (`I0`, `L`, `σ_e`) | `2e4–1e5`, `200.0 mm`, `2–8 HU` |
+| Output channels | 2 (calcified, non-calcified) |
+| Loss | per channel: Tversky (`α=0.1, β=0.9`) + Focal (`γ=4.0`) |
 | Optimizer | AdamW, LR `1e-4`, warmup 3 ep, cosine decay |
 
 ---
@@ -124,7 +134,7 @@ Each downstream module has its own `train.py`, `eval.py`, `dataset.py`, and
 | Task | Folder | Formulation | Metrics |
 |------|--------|-------------|---------|
 | Plaque characterization | `downstream/plaque_characterization/` | volume-level multi-label classification | AUROC / AUPRC / F1 |
-| Stenosis detection | `downstream/stenosis_detection/` | segmentation + lesion-level matching | lesion sensitivity / precision / F1 (>10-voxel overlap = TP) |
+| Stenosis detection | `downstream/stenosis_detection/` | two-channel segmentation (calcified / non-calcified) + lesion-level matching | lesion sensitivity / precision / F1 per plaque type |
 | Coronary artery segmentation | `downstream/coronary_segmentation/` | ImageCAS dense segmentation (Dice loss) | Dice / clDice / MSD |
 | MACE prediction | `downstream/mace_prediction/` | multimodal (image + frozen Qwen + clinical) | AUROC |
 
@@ -144,8 +154,10 @@ To train a **from-scratch baseline**, omit `--pretrained` (random encoder init).
 
 ## Pretrained weights
 
-Pretrained CORA weights and fine-tuned task checkpoints are released as external
-assets; see [`checkpoints/README.md`](checkpoints/README.md) for links and a minimal load-and-run example.
+Pretrained CORA weights and fine-tuned checkpoints for plaque characterization
+and stenosis detection are attached to the
+[GitHub release](https://github.com/Advanced-AI-in-Medicine-and-Physics-Lab/CORA/releases/tag/v1.0);
+see [`checkpoints/README.md`](checkpoints/README.md) for the files and a minimal load-and-run example.
 
 ---
 

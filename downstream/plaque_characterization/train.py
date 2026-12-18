@@ -116,7 +116,7 @@ def main():
     parser.add_argument("--pretrained", default="checkpoints/cora_pretrained_best.pth",
                         help="Path to the CORA-pretrained encoder weights.")
     parser.add_argument("--output_dir", default="checkpoints/plaque_characterization")
-    parser.add_argument("--target_shape", type=int, nargs=3, default=[128, 128, 128],
+    parser.add_argument("--target_shape", type=int, nargs=3, default=[224, 304, 304],
                         help="Fixed (D H W) volume shape for batching.")
     parser.add_argument("--val_fraction", type=float, default=0.1,
                         help="Held-out fraction when --val_index is not given.")

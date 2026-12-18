@@ -1,8 +1,9 @@
 """
 Synthesis-driven self-supervised pretraining on unlabeled CCTA volumes.
 
-The model learns to segment synthetically inserted coronary lesions, biasing
-representations toward clinically relevant vascular pathology.
+The model learns to segment synthetically inserted coronary lesions (two
+output channels: calcified, non-calcified), biasing representations toward
+clinically relevant vascular pathology.
 
 Reproducibility additions (addressing reviewer R3):
     * Held-out validation split of the pretraining data.
@@ -119,8 +120,6 @@ def main():
         npz_root=args.npz_root,
         patch_shape=PATCH_SHAPE,
         min_mask_voxels=pc["min_mask_voxels"],
-        noise_params=pc["noise"],
-        lesion_params=pc["lesion"],
     )
     n_total = len(full_dataset)
     n_val = max(1, int(round(n_total * VAL_FRACTION)))
@@ -141,7 +140,10 @@ def main():
     )
 
     # --- Model / loss / optimizer ---
-    model = CORAPretrainModel(num_input_channels=cfg["model"]["num_input_channels"]).to(device)
+    model = CORAPretrainModel(
+        num_input_channels=cfg["model"]["num_input_channels"],
+        num_output_channels=cfg["model"]["num_pretrain_output_channels"],
+    ).to(device)
     criterion = LesionSegmentationLoss(
         tversky_alpha=pc["loss"]["tversky_alpha"],
         tversky_beta=pc["loss"]["tversky_beta"],
