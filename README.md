@@ -179,10 +179,4 @@ and stenosis detection are attached to the
 [GitHub release](https://github.com/Advanced-AI-in-Medicine-and-Physics-Lab/CORA/releases/tag/v1.0);
 see [`checkpoints/README.md`](checkpoints/README.md) for the files and a minimal load-and-run example.
 
----
 
-## Label extraction
-
-Volume-level plaque/stenosis labels were extracted from CCTA reports by two LLMs
-independently (GPT-4o and Claude Sonnet 4.5) with structured JSON output; the
-exact prompt and schema are in [`label_extraction/`](label_extraction/).
