@@ -12,6 +12,27 @@ This repository contains the code for pretraining and the downstream tasks.
 
 ---
 
+## Updates
+
+**December 2026 (v1.0)**
+
+- **Synthesis engine**: lesions built from Gaussian blobs are replaced by a
+  vessel-aware engine with wall-anchored placement, type-specific morphology
+  and attenuation, and image simulation (blurring, artifacts, noise).
+- **Pretraining**: two output channels, one for calcified and one for
+  non-calcified plaque.
+- **Stenosis detection**: separate outputs for calcified and non-calcified
+  plaque, initialized from the full pretrained U-Net, with lesion-level
+  evaluation per plaque type.
+- **Weights**: pretrained model and fine-tuned checkpoints for plaque
+  characterization and stenosis detection are available for download.
+
+**June 2026**
+
+- Initial release: pretraining and the four downstream tasks.
+
+---
+
 ## Method overview
 
 - **Synthesis engine** (`pretrain/synthesis.py`): inserts calcified,
