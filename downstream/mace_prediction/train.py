@@ -13,13 +13,8 @@ Training:
     * 5-fold cross-validation; best-by-C-index checkpoint per fold.
     * Per-epoch metrics logged to a CSV file.
 
-Distributed note:
-    The manuscript results were produced with multi-GPU DistributedDataParallel.
-    This release provides a clean SINGLE-process implementation for clarity and
-    reproducibility; the loss, fusion, and evaluation logic are unchanged.
-
-Hyperparameters are read from configs/cora_config.yaml
-(downstream.mace_prediction) so the paper, README, and code agree.
+Training runs in a single process on one GPU. Hyperparameters are read from
+configs/cora_config.yaml (downstream.mace_prediction).
 """
 
 import os

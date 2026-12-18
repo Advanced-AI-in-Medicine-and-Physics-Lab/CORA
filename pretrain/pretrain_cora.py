@@ -5,14 +5,13 @@ The model learns to segment synthetically inserted coronary lesions (two
 output channels: calcified, non-calcified), biasing representations toward
 clinically relevant vascular pathology.
 
-Reproducibility additions (addressing reviewer R3):
+Training:
     * Held-out validation split of the pretraining data.
     * Per-epoch evaluation of the self-supervised objective on the val split.
     * Early stopping + best-checkpoint selection by validation loss.
     * Per-epoch train/val loss logged to a CSV file.
 
-All hyperparameters are read from configs/cora_config.yaml so that the paper,
-README, and code cannot drift apart.
+Hyperparameters are read from configs/cora_config.yaml.
 """
 
 import os

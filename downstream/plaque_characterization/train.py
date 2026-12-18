@@ -13,8 +13,8 @@ Training:
     * Best-by-validation-AUC checkpoint selection.
     * Per-epoch train/val metrics logged to a CSV file.
 
-All hyperparameters are read from configs/cora_config.yaml
-(downstream.plaque_characterization) so that the paper, README, and code agree.
+Hyperparameters are read from configs/cora_config.yaml
+(downstream.plaque_characterization).
 """
 
 import os

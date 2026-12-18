@@ -6,8 +6,7 @@ lesions** within anatomically constrained vessel regions, biasing
 representations toward clinically relevant vascular pathology. The pretrained
 encoder is then fine-tuned for four downstream tasks.
 
-This repository contains the **complete** code for pretraining and all
-downstream tasks.
+This repository contains the code for pretraining and the downstream tasks.
 
 ![CORA framework](assets/framework.png)
 
@@ -25,13 +24,13 @@ downstream tasks.
   distal to a stenosis.
 - **Multi-window input**: each volume is converted to a 4-channel input
   (fat, soft tissue, angiographic, calcification windows).
-- **3D Residual U-Net** (`models/model.py`): 4-stage encoder-decoder
-  (manuscript Table 2), pretrained to segment the synthetic lesions in two
+- **3D Residual U-Net** (`models/model.py`): 4-stage encoder-decoder,
+  pretrained to segment the synthetic lesions in two
   channels (calcified, non-calcified), with downstream heads for
   classification, dense segmentation, and multimodal fusion.
 
-All hyperparameters live in a single source of truth:
-[`configs/cora_config.yaml`](configs/cora_config.yaml). 
+Hyperparameters are defined in
+[`configs/cora_config.yaml`](configs/cora_config.yaml).
 
 ---
 
@@ -39,7 +38,7 @@ All hyperparameters live in a single source of truth:
 
 ```
 configs/
-  cora_config.yaml              # single source of truth for all hyperparameters
+  cora_config.yaml              # hyperparameters
 preprocessing/
   preprocess_save_npz.py        # resample to 0.5^3 mm, package CTA_HU + CA into NPZ
 pretrain/
@@ -86,10 +85,8 @@ All volumes are resampled to an **isotropic `0.5 × 0.5 × 0.5 mm³`** grid.
 See [`preprocessing/README.md`](preprocessing/README.md). A patient index file
 (Excel) listing subject identifiers is required.
 
-> **Pretraining cohort:** the pretraining index must contain **only pretraining
-> patients** — all internal and external test
-> patients are excluded. No script hard-codes a cohort count or a list file that
-> would place test patients in the pretraining set.
+> **Pretraining cohort:** list only pretraining patients in the pretraining
+> index; leave out all internal and external test patients.
 
 ---
 

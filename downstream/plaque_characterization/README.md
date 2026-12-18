@@ -11,8 +11,7 @@ the input (no patch sampling). Two labels are predicted independently:
 - **non-calcified plaque present** (0/1)
 
 The 4-channel multi-window input (fat / soft tissue / angiographic /
-calcification) is identical to the CORA pretraining input, so the pretrained
-encoder receives the same intensity representation it was trained on.
+calcification) is the same as in pretraining.
 
 ## Data layout
 
@@ -73,9 +72,3 @@ python eval.py \
 
 Reports per-label and macro-averaged **AUROC, AUPRC, F1, accuracy** (scikit-learn)
 and writes them to a CSV table.
-
-## Reproducibility
-
-The plaque characterization numbers reported in the manuscript are produced by
-these scripts (`train.py` + `eval.py`) using the hyperparameters in
-`configs/cora_config.yaml`. No constants are hard-coded outside that config.

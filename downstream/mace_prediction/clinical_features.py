@@ -3,7 +3,7 @@ Structured clinical feature encoding for multimodal MACE prediction.
 
 The structured clinical branch of CORAMultimodalMACE consumes a fixed-length
 21-dimensional feature vector built from a per-patient risk-factor dictionary.
-The layout below is faithful to the CORA training pipeline:
+Layout:
 
     Categorical features (one-hot) ............................. 14 dims
         legal sex          [m, f, n, unknown] ................. 4

@@ -3,13 +3,13 @@ Dense evaluation for coronary artery segmentation (ImageCAS).
 
 Sliding-window inference produces a voxel-level coronary probability map per
 volume, which is binarized and scored against the ground-truth artery mask with
-three complementary metrics (manuscript):
+three complementary metrics:
 
     * Dice  - volumetric overlap.
     * clDice - centerline Dice; topology-aware overlap computed on the 3D
       skeletons of prediction and ground truth (Shit et al., CVPR 2021).
     * MSD   - mean surface distance, via MONAI SurfaceDistanceMetric
-      (symmetric), faithful to the CORA-v2 inference script.
+      (symmetric).
 
 Per-case and summary results are written to CSV; NIfTI predictions are saved
 optionally with `--save_nii`.

@@ -134,9 +134,8 @@ class CORAPretrainingDataset(Dataset):
     Self-supervised pretraining dataset for CORA.
 
     Args:
-        excel_file: Path to an Excel file listing patient identifiers.
-                    MUST contain only pretraining patients (all internal and
-                    external test patients excluded).
+        excel_file: Path to an Excel file listing the pretraining patients
+                    (leave out internal and external test patients).
         npz_root: Root directory containing preprocessed NPZ files.
         patch_shape: Spatial dimensions of extracted patches (D, H, W).
         min_mask_voxels: Min vessel mask voxels for artery-centric sampling.

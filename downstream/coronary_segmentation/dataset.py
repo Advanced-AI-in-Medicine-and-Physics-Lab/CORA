@@ -14,7 +14,7 @@ calcification windows) used throughout the pipeline. The pipeline:
     4. For inference: returns the full volume (batch size 1) for sliding-window
        prediction and dense evaluation.
 
-All default parameters match configs/cora_config.yaml / the manuscript.
+Default parameters follow configs/cora_config.yaml.
 """
 
 import os
@@ -150,7 +150,7 @@ def get_train_loader(
     Build the training loader with artery-centric patch sampling and augmentation.
 
     Positive/negative cropping (`RandCropByPosNegLabeld`) anchors most patches on
-    vessel voxels (pos:neg = 7:2, matching CORA-v2) so that the sparse coronary
+    vessel voxels (pos:neg = 7:2) so that the sparse coronary
     tree is seen often enough during training.
     """
     files = _list_npz(npz_root, index_file)

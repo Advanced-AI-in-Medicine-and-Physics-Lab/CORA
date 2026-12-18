@@ -8,8 +8,7 @@ Each sample is an ENTIRE CCTA volume (no patch sampling). The dataset:
     4. Returns the image tensor and a 2-d multi-label target
        (calcified plaque present, non-calcified plaque present).
 
-The 4-channel windowing matches the CORA pretraining input exactly, so the
-pretrained encoder sees the same intensity representation it was trained on.
+The 4-channel windowing is the same as in pretraining.
 """
 
 import os
@@ -21,7 +20,7 @@ from torch.utils.data import Dataset
 
 
 # =============================================================================
-# Multi-Window Input Strategy (identical to pretraining)
+# Multi-Window Input Strategy (same as pretraining)
 # =============================================================================
 
 def apply_window(img_hu: np.ndarray, center: float, width: float) -> np.ndarray:

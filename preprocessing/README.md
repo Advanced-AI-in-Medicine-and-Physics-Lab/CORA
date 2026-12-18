@@ -41,5 +41,5 @@ All volumes are resampled to an **isotropic `0.5 × 0.5 × 0.5 mm³`** grid
    ```
 
 A patient index file (Excel) listing the subject identifiers is required by the
-training scripts. **The pretraining index must contain only pretraining
-patients — all internal and external test patients are excluded.**
+training scripts. List only pretraining patients in the pretraining index;
+leave out all internal and external test patients.

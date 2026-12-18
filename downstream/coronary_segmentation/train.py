@@ -6,8 +6,8 @@ A pretrained CORA encoder + a randomly initialized decoder (full U-Net,
 segment the coronary artery tree. Validation uses MONAI sliding-window
 inference over the full volume; the best checkpoint is selected by mean Dice.
 
-All hyperparameters are read from configs/cora_config.yaml
-(downstream.coronary_segmentation) so the paper, README, and code cannot drift apart.
+Hyperparameters are read from configs/cora_config.yaml
+(downstream.coronary_segmentation).
 """
 
 import os
@@ -138,7 +138,7 @@ def main():
         num_input_channels=num_channels, num_classes=1, pretrained_path=pretrained,
     ).to(device)
 
-    # Dice loss on the single foreground channel (sigmoid), per the manuscript.
+    # Dice loss on the single foreground channel (sigmoid).
     criterion = DiceLoss(sigmoid=True)
 
     optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)

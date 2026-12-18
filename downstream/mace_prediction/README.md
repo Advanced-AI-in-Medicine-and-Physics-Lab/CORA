@@ -13,15 +13,8 @@ single **log-risk** logit per patient. The model is
 `models.model.CORAMultimodalMACE` (shared backbone; not redefined here).
 
 The 4-channel multi-window input (fat / soft tissue / angiographic /
-calcification) is identical to the CORA pretraining input, so the pretrained
-encoder receives the same intensity representation it was trained on.
-
-## Distributed note
-
-The MACE numbers reported in the manuscript were produced with multi-GPU
-**DistributedDataParallel**. This release provides a clean **single-process**
-(single-GPU) implementation for clarity and reproducibility. The Cox loss,
-multimodal fusion, and evaluation logic are unchanged.
+calcification) is the same as in pretraining. Training runs in a single
+process on one GPU.
 
 ## Data layout
 
@@ -107,8 +100,7 @@ to a local cache path if the model is not pulled from the HuggingFace Hub.
 Read from `../../configs/cora_config.yaml` under `downstream.mace_prediction`
 (`epochs`, `batch_size`, `learning_rate`, `weight_decay`, `n_folds`,
 `text_encoder`, `freeze_text_encoder`). Loss is the **Cox negative partial
-log-likelihood**; optimizer is AdamW with linear warmup + cosine decay. No
-constants are hard-coded outside that config.
+log-likelihood**; optimizer is AdamW with linear warmup + cosine decay.
 
 ## Train
 
@@ -139,10 +131,3 @@ python eval.py \
 
 Reports per-fold **C-index** and **AUROC** plus the aggregate mean +/- std,
 written to a CSV table.
-
-## Reproducibility
-
-The MACE prediction numbers reported in the manuscript are produced by these
-scripts (`train.py` + `eval.py`) using the hyperparameters in
-`configs/cora_config.yaml`. The original training used DistributedDataParallel;
-this single-GPU release preserves the Cox loss and fusion logic exactly.

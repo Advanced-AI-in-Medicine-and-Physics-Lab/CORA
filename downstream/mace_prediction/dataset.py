@@ -14,8 +14,7 @@ The survival target is (time-to-event, event) where `event` is the MACE
 indicator and `time` is the number of days between the CT and the diagnosis
 (or last follow-up for censored patients).
 
-The 4-channel windowing matches the CORA pretraining input exactly, so the
-pretrained encoder sees the same intensity representation it was trained on.
+The 4-channel windowing is the same as in pretraining.
 """
 
 import os
@@ -29,7 +28,7 @@ from torch.utils.data import Dataset
 
 
 # =============================================================================
-# Multi-Window Input Strategy (identical to pretraining)
+# Multi-Window Input Strategy (same as pretraining)
 # =============================================================================
 
 def apply_window(img_hu: np.ndarray, center: float, width: float) -> np.ndarray:

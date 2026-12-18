@@ -5,8 +5,8 @@ The model is the full CORA U-Net (`CORASegmentationModel`): a **CORA-pretrained
 encoder** plus a **randomly initialized decoder**, fine-tuned end-to-end with a
 **Dice loss**.
 
-All hyperparameters come from `../../configs/cora_config.yaml`
-(`downstream.coronary_segmentation`); nothing is hard-coded in the scripts.
+Hyperparameters come from `../../configs/cora_config.yaml`
+(`downstream.coronary_segmentation`).
 
 ## Task formulation
 
@@ -18,7 +18,7 @@ All hyperparameters come from `../../configs/cora_config.yaml`
   `model.num_input_channels` (= 4).
 - **Target:** binary voxel-level coronary artery mask.
 - **Training:** artery-centric 96^3 patches with positive/negative sampling
-  (pos:neg = 7:2, matching CORA-v2) and geometric + intensity augmentation;
+  (pos:neg = 7:2) and geometric + intensity augmentation;
   Dice loss (`monai.losses.DiceLoss(sigmoid=True)`).
 - **Inference:** MONAI sliding-window inference over the full volume.
 

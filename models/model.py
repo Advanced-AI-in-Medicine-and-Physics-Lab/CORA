@@ -1,7 +1,7 @@
 """
 CORA backbone and downstream heads.
 
-A 3D Residual U-Net (4-stage encoder-decoder, manuscript Table 2) is used for
+A 3D Residual U-Net (4-stage encoder-decoder) is used for
 synthesis-driven self-supervised pretraining. The pretrained encoder is reused
 by every downstream task:
 
