@@ -14,7 +14,7 @@ This repository contains the code for pretraining and the downstream tasks.
 
 ## Updates
 
-**December 2026 (v1.0)**
+**December 2026**
 
 - **Synthesis engine**: lesions built from Gaussian blobs are replaced by a
   vessel-aware engine with wall-anchored placement, type-specific morphology
