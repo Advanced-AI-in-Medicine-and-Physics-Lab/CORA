@@ -132,7 +132,7 @@ def evaluate(args):
     print(f"Using device: {device}")
 
     model = CORASegmentationModel(num_input_channels=num_channels, num_classes=1).to(device)
-    ckpt = torch.load(args.checkpoint, map_location=device)
+    ckpt = torch.load(args.checkpoint, map_location=device, weights_only=True)
     state = ckpt.get("model_state_dict", ckpt) if isinstance(ckpt, dict) else ckpt
     model.load_state_dict(state)
     model.eval()
@@ -196,7 +196,7 @@ def main():
                         help="Root for NPZ paths listed in --val_index.")
     parser.add_argument("--val_index", default="data/val_index.txt",
                         help="Directory of NPZ files, or text file listing one NPZ per line.")
-    parser.add_argument("--checkpoint", default="checkpoints/coronary/coronary_best.pth")
+    parser.add_argument("--checkpoint", default="../../checkpoints/cora_coronary.pth")
     parser.add_argument("--output_dir", default="results")
     parser.add_argument("--label_key", default="label",
                         help="NPZ key holding the binary coronary artery mask.")

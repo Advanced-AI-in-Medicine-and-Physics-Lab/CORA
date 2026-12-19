@@ -17,7 +17,7 @@ Hyperparameters come from `../../configs/cora_config.yaml`
   matching input. The input channel count therefore comes from
   `model.num_input_channels` (= 4).
 - **Target:** binary voxel-level coronary artery mask.
-- **Training:** artery-centric 96^3 patches with positive/negative sampling
+- **Training:** artery-centric 128^3 patches with positive/negative sampling
   (pos:neg = 7:2) and geometric + intensity augmentation;
   Dice loss (`monai.losses.DiceLoss(sigmoid=True)`).
 - **Inference:** MONAI sliding-window inference over the full volume.
@@ -92,7 +92,7 @@ ground-truth and predicted masks are saved as `.nii.gz` under
 
 ## Files
 
-- `dataset.py` — ImageCAS NPZ loader, 4-channel multi-window input, 96^3 patch
+- `dataset.py` — ImageCAS NPZ loader, 4-channel multi-window input, 128^3 patch
   sampling, MONAI augmentation; train and eval loaders.
 - `train.py` — fine-tuning loop, config-driven, Dice loss, sliding-window
   validation, best-by-Dice checkpointing.

@@ -25,7 +25,8 @@ This repository contains the code for pretraining and the downstream tasks.
   plaque, initialized from the full pretrained U-Net, with lesion-level
   evaluation per plaque type.
 - **Weights**: pretrained model and fine-tuned checkpoints for plaque
-  characterization and stenosis detection are available for download.
+  characterization, stenosis detection and coronary artery segmentation are
+  available for download.
 
 **June 2026**
 
@@ -174,8 +175,8 @@ To train a **from-scratch baseline**, omit `--pretrained` (random encoder init).
 
 ## Pretrained weights
 
-Pretrained CORA weights and fine-tuned checkpoints for plaque characterization
-and stenosis detection are attached to the
+Pretrained CORA weights and fine-tuned checkpoints for plaque characterization,
+stenosis detection and coronary artery segmentation are attached to the
 [GitHub release](https://github.com/Advanced-AI-in-Medicine-and-Physics-Lab/CORA/releases/tag/v1.0);
 see [`checkpoints/README.md`](checkpoints/README.md) for the files and a minimal load-and-run example.
 

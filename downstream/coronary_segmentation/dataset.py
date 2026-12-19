@@ -9,7 +9,7 @@ calcification windows) used throughout the pipeline. The pipeline:
 
     1. Loads the HU volume and coronary artery mask from NPZ.
     2. Converts HU to a 4-channel multi-window input (matching pretraining).
-    3. For training: extracts artery-centric 96^3 patches with MONAI
+    3. For training: extracts artery-centric 128^3 patches with MONAI
        positive/negative sampling and applies geometric + intensity augmentation.
     4. For inference: returns the full volume (batch size 1) for sliding-window
        prediction and dense evaluation.
@@ -139,7 +139,7 @@ def get_train_loader(
     npz_root: str,
     index_file: str,
     label_key: str = "label",
-    patch_size: Sequence[int] = (96, 96, 96),
+    patch_size: Sequence[int] = (128, 128, 128),
     batch_size: int = 4,
     samples_per_image: int = 4,
     pos_ratio: float = 7.0,
