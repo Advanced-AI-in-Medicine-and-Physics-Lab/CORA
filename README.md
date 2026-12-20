@@ -21,7 +21,7 @@ This repository contains the code for pretraining and the downstream tasks.
   detection, stenosis grading, curved MPR review and report) for Windows,
   macOS and Linux. Download page:
   [jinkuih.github.io/CORA-Analyzer](https://jinkuih.github.io/CORA-Analyzer/)
-  (source code: [JinkuiH/CORA-Analyzer](https://github.com/JinkuiH/CORA-Analyzer)).
+
 
 **December 1, 2026**
 
