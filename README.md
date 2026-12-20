@@ -20,7 +20,7 @@ This repository contains the code for pretraining and the downstream tasks.
   analysis of CCTA with the CORA models (coronary artery segmentation, plaque
   detection, stenosis grading, curved MPR review and report) for Windows,
   macOS and Linux. Download page:
-  [jinkuih.github.io/CORA-Analyzer](https://jinkuih.github.io/CORA-Analyzer/)
+  [advanced-ai-in-medicine-and-physics-lab.github.io/CORA-Analyzer](https://advanced-ai-in-medicine-and-physics-lab.github.io/CORA-Analyzer/)
 
 
 **December 1, 2026**
