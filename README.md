@@ -14,7 +14,16 @@ This repository contains the code for pretraining and the downstream tasks.
 
 ## Updates
 
-**December 2026**
+**December 20, 2026**
+
+- **CORA Analyzer**: a desktop application for automatic coronary plaque
+  analysis of CCTA with the CORA models (coronary artery segmentation, plaque
+  detection, stenosis grading, curved MPR review and report) for Windows,
+  macOS and Linux. Download page:
+  [jinkuih.github.io/CORA-Analyzer](https://jinkuih.github.io/CORA-Analyzer/)
+  (source code: [JinkuiH/CORA-Analyzer](https://github.com/JinkuiH/CORA-Analyzer)).
+
+**December 1, 2026**
 
 - **Synthesis engine**: lesions built from Gaussian blobs are replaced by a
   vessel-aware engine with wall-anchored placement, type-specific morphology
@@ -28,7 +37,7 @@ This repository contains the code for pretraining and the downstream tasks.
   characterization, stenosis detection and coronary artery segmentation are
   available for download.
 
-**June 2026**
+**June 1, 2026**
 
 - Initial release: pretraining and the four downstream tasks.
 
