@@ -1,5 +1,9 @@
 # CORA: COronary Representation learning via Abnormality synthesis for CAD analysis
 
+**Paper:** *CORA: Generalizable coronary artery disease assessment and risk stratification from coronary CT angiography using pathology-centric representation learning*
+Jinkui Hao, Gorkem Durak, Halil Ertugrul Aktas, Ulas Bagci, Bradley D. Allen, Nilay S. Shah, Bo Zhou.
+[arXiv:2603.24847](https://arxiv.org/abs/2603.24847)
+
 CORA is a self-supervised framework for coronary CT angiography (CCTA). A 3D
 Residual U-Net is pretrained to segment **synthetically inserted coronary
 lesions** within anatomically constrained vessel regions, biasing
@@ -189,4 +193,15 @@ stenosis detection and coronary artery segmentation are attached to the
 [GitHub release](https://github.com/Advanced-AI-in-Medicine-and-Physics-Lab/CORA/releases/tag/v1.0);
 see [`checkpoints/README.md`](checkpoints/README.md) for the files and a minimal load-and-run example.
 
+## Citation
 
+If you use CORA in your research, please cite:
+
+```bibtex
+@article{hao2026cora,
+  title   = {CORA: Generalizable coronary artery disease assessment and risk stratification from coronary CT angiography using pathology-centric representation learning},
+  author  = {Hao, Jinkui and Durak, Gorkem and Aktas, Halil Ertugrul and Bagci, Ulas and Allen, Bradley D. and Shah, Nilay S. and Zhou, Bo},
+  journal = {arXiv preprint arXiv:2603.24847},
+  year    = {2026}
+}
+```
